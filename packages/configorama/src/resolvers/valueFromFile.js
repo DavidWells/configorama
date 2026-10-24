@@ -296,21 +296,20 @@ ${JSON.stringify(options.context, null, 2)}`,
     return Promise.resolve(valueToPopulate)
   }
 
-  // Clean encoded JSON from currentConfig for cleaner context
-  const cleanedCurrentConfig = cleanEncodedJson(ctx.config)
-
-  // Build context for executable files
-  const valueForFunction = {
+  // Context for executable files (JS/TS/ESM), built when one runs: the currentConfig copy
+  // (encoded JSON cleaned) is a walk of the whole config that data files never read
+  const functionContext = () => ({
     options: ctx.opts.options || {},
     originalConfig: ctx.originalConfig,
-    currentConfig: cleanedCurrentConfig,
+    currentConfig: cleanEncodedJson(ctx.config),
     argsToPass,
     // maybe helper fns
     // maybe the lib instance itself for nested lookups
-  }
+  })
 
   // Process JS files
   if (fileExtension === 'js' || fileExtension === 'cjs') {
+    const valueForFunction = functionContext()
     const jsFile = require(fullFilePath)
     const { moduleName } = parseModuleReference(variableString, matchedFileString)
     // For default export functions with :property syntax, keep the function and use deep properties
@@ -347,6 +346,7 @@ ${JSON.stringify(options.context, null, 2)}`,
   }
 
   if (fileExtension === 'ts' || fileExtension === 'tsx' || fileExtension === 'mts' || fileExtension === 'cts') {
+    const valueForFunction = functionContext()
     const { executeTypeScriptFile } = require('../parsers/typescript')
     const { moduleName } = parseModuleReference(variableString, matchedFileString)
 
@@ -372,6 +372,7 @@ ${JSON.stringify(options.context, null, 2)}`,
   }
 
   if (fileExtension === 'mjs' || fileExtension === 'esm') {
+    const valueForFunction = functionContext()
     const { executeESMFile } = require('../parsers/esm')
     const { moduleName } = parseModuleReference(variableString, matchedFileString)
 
