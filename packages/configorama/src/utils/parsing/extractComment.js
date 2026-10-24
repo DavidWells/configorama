@@ -59,7 +59,7 @@ function getLineNumber(configPath, lines, fileType, yamlPrefixes) {
 
   if (fileType === '.json') return 0
   const key = String(configPath).split('.').pop()
-  return findLineForKey(key, lines, fileType)
+  return findLineForKey(key, lines, fileType, yamlPrefixes)
 }
 
 function getLeadingComment(lines, lineIndex, markers) {

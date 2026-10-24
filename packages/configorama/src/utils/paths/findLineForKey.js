@@ -2,15 +2,127 @@
  * Finds the line number for a given key in config file contents
  */
 
+const LEADING_WS = /^\s*/
+const WS_CHAR = /\s/
+const STARTS_WS = /^\s/
+// Lines this long are matched with the key's regex at lookup instead of being indexed
+// (each colon on a line adds the text before it as a candidate key).
+const MAX_INDEXED_LINE = 400
+
+/**
+ * @typedef {Object} YamlKeyIndex
+ * @property {string[]} lines
+ * @property {Map<string, number[]>} keys - Key -> ascending indexes of the lines `^(\s*)key\s*:` matches
+ * @property {number[]} indents - Leading whitespace length per line
+ * @property {number[]} wide - Ascending indexes of lines left out of `keys` (MAX_INDEXED_LINE)
+ * @property {Map<string, RegExp>} patterns - Per-key regexes for the `wide` lines
+ */
+
+/** @type {WeakMap<object, YamlKeyIndex>} */
+const yamlIndexes = new WeakMap()
+
+/**
+ * Which lines `^(\s*)KEY\s*:` matches, for every KEY at once. For a non-empty KEY that does not
+ * start with whitespace the regex matches exactly when the line, after its leading whitespace,
+ * is KEY then optional whitespace then a colon; so the candidates of a line are the texts before
+ * each of its colons, with and without the whitespace right before that colon. Built once per
+ * `lines` for callers that hold a cache object for them (`owner`), and rebuilt if `lines` changes.
+ * @param {string[]} lines
+ * @param {object} owner
+ * @returns {YamlKeyIndex}
+ */
+function yamlKeyIndex(lines, owner) {
+  const cached = yamlIndexes.get(owner)
+  if (cached && cached.lines === lines) return cached
+  /** @type {YamlKeyIndex} */
+  const index = { lines, keys: new Map(), indents: new Array(lines.length), wide: [], patterns: new Map() }
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li]
+    const w = LEADING_WS.exec(line)[0].length
+    index.indents[li] = w
+    if (line.length - w > MAX_INDEXED_LINE) {
+      index.wide.push(li)
+      continue
+    }
+    // line[w] is not whitespace, so every candidate is non-empty and starts with it
+    for (let c = line.indexOf(':', w + 1); c !== -1; c = line.indexOf(':', c + 1)) {
+      let t = c
+      while (t > w + 1 && WS_CHAR.test(line[t - 1])) t--
+      for (let j = t; j <= c; j++) {
+        const key = line.slice(w, j)
+        const at = index.keys.get(key)
+        if (!at) index.keys.set(key, [li])
+        else if (at[at.length - 1] !== li) at.push(li)
+      }
+    }
+  }
+  yamlIndexes.set(owner, index)
+  return index
+}
+
+/**
+ * First line index >= `from` that `^(\s*)key\s*:` matches, or -1. Same answer as testing each
+ * line from `from` with that regex, for keys the index covers (see usesYamlIndex).
+ * @param {YamlKeyIndex} index
+ * @param {string} key
+ * @param {number} from
+ * @returns {number}
+ */
+function firstYamlKeyLine(index, key, from) {
+  let best = -1
+  const at = index.keys.get(key)
+  if (at) {
+    let lo = 0
+    let hi = at.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (at[mid] < from) lo = mid + 1
+      else hi = mid
+    }
+    if (lo < at.length) best = at[lo]
+  }
+  if (index.wide.length) {
+    let pattern = index.patterns.get(key)
+    if (!pattern) {
+      pattern = new RegExp(`^(\\s*)${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`)
+      index.patterns.set(key, pattern)
+    }
+    for (const li of index.wide) {
+      if (li < from) continue
+      if (best !== -1 && li > best) break
+      if (pattern.test(index.lines[li])) {
+        best = li
+        break
+      }
+    }
+  }
+  return best
+}
+
+/**
+ * Keys the YAML key index answers for: non-empty and not starting with whitespace (the regex
+ * could then match with less leading whitespace than the line has).
+ * @param {string} key
+ * @returns {boolean}
+ */
+function usesYamlIndex(key) {
+  return key !== '' && !STARTS_WS.test(key)
+}
+
 /**
  * Find the line number where a key is defined in config file contents
  * @param {string} keyToFind - The key to search for
  * @param {string[]} lines - Array of file lines
  * @param {string} fileType - File extension (e.g., '.yml', '.json', '.toml')
+ * @param {object} [linesCache] - A cache object the caller keeps for these unchanged `lines`
+ *   (e.g. findLineByPath's prefixCache): YAML lookups then use a per-`lines` key index
  * @returns {number} Line number (1-indexed) or 0 if not found
  */
-function findLineForKey(keyToFind, lines, fileType) {
+function findLineForKey(keyToFind, lines, fileType, linesCache) {
   if (!keyToFind || !lines || !lines.length) return 0
+  if (linesCache && (fileType === '.yml' || fileType === '.yaml') && typeof keyToFind === 'string' && usesYamlIndex(keyToFind)) {
+    return firstYamlKeyLine(yamlKeyIndex(lines, linesCache), keyToFind, 0) + 1
+  }
 
   const escapedKey = keyToFind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -105,7 +217,9 @@ function findLineByPathYaml(segments, lines, prefixCache) {
     if (prefixCache && prefixCache.has(prefix)) {
       hit = prefixCache.get(prefix)
     } else {
-      hit = findYamlSegment(key, lines, searchStart, parentIndent)
+      hit = prefixCache && usesYamlIndex(key)
+        ? findYamlSegmentIndexed(yamlKeyIndex(lines, prefixCache), key, searchStart, parentIndent)
+        : findYamlSegment(key, lines, searchStart, parentIndent)
       if (prefixCache) prefixCache.set(prefix, hit)
     }
     if (!hit) return 0
@@ -151,6 +265,24 @@ function findYamlSegment(key, lines, searchStart, parentIndent) {
     return { li, indent }
   }
   return null
+}
+
+/**
+ * findYamlSegment answered from the key index: its loop returns or stops at the first line
+ * from `searchStart` that the key's regex matches, so only that line's indent decides.
+ * @param {YamlKeyIndex} index
+ * @param {string} key
+ * @param {number} searchStart
+ * @param {number} parentIndent
+ * @returns {{ li: number, indent: number } | null}
+ */
+function findYamlSegmentIndexed(index, key, searchStart, parentIndent) {
+  const li = firstYamlKeyLine(index, key, searchStart)
+  if (li === -1) return null
+  const indent = index.indents[li]
+  if (parentIndent === -1 && indent === 0) return { li, indent }
+  if (indent <= parentIndent) return null
+  return { li, indent }
 }
 
 /**
