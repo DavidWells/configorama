@@ -142,4 +142,38 @@ test('findLineByPath - dotenv key lookup', () => {
   assert.equal(findLineByPath('missing', lines, '.env'), 0)
 })
 
+// With a cache object for the lines, YAML lookups use a key index: same answers as the scans
+test('YAML - cached lookups (key index) match uncached scans', () => {
+  const lines = [
+    '﻿service: x',
+    'custom:',
+    '  arn:aws:iam: value',
+    '  spaced key  : v',
+    '\tTabbed: 1',
+    '  list:',
+    '    - name: a',
+    '      0: zero',
+    'functions:',
+    '  api:',
+    '    handler: h',
+    '  other:',
+    '    handler: h2',
+    '  long: ' + 'z'.repeat(450) + ': tail',
+    '  ' + 'w'.repeat(420) + ' : wide key',
+    'crlf: v\r',
+    'colon: a: b:',
+  ]
+  const paths = ['service', 'custom.arn:aws:iam', 'custom.spaced key', 'custom.spaced key ', 'Tabbed', 'custom.list.0.name',
+    'custom.list.0', 'functions.api.handler', 'functions.other.handler', 'functions.handler', 'handler', 'missing',
+    'functions.long', 'functions.' + 'w'.repeat(420), 'w'.repeat(420), 'crlf', 'colon', 'colon: a', ' custom', '0', 'functions.api']
+  const cache = new Map()
+  for (const p of [...paths, ...paths.reverse()]) {
+    assert.is(findLineByPath(p, lines, '.yml', cache), findLineByPath(p, lines, '.yml'), p)
+    const key = p.split('.').pop()
+    assert.is(findLineForKey(key, lines, '.yml', cache), findLineForKey(key, lines, '.yml'), key)
+  }
+  assert.is(findLineForKey('handler', lines, '.yaml', cache), 11)
+  assert.is(findLineByPath('functions.other.handler', lines, '.yml', cache), 13)
+})
+
 test.run()

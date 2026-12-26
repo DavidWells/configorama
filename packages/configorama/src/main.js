@@ -207,7 +207,7 @@ function filterCacheKey(filterExpression, config) {
 /* Utils - root */
 const {
   isArray, isString, isNumber, isObject, isDate, isRegExp, isFunction,
-  isEmpty, trim, camelCase, kebabCase, capitalize, split, map, mapValues,
+  isEmpty, trim, camelCase, kebabCase, capitalize, split, map,
   assign, set, cloneDeep
 } = require('./utils/lodash')
 const PromiseTracker = require('./utils/PromiseTracker')
@@ -228,6 +228,7 @@ const { arrayToJsonPath } = require('./utils/parsing/arrayToJsonPath')
 const { findLineByPath } = require('./utils/paths/findLineForKey')
 const { configFileType } = require('./utils/paths/fileType')
 const { normalizeIgnorePaths, compileIgnorePaths, shouldIgnorePath } = require('./utils/paths/ignorePaths')
+const { PathSet } = require('./utils/paths/pathSet')
 /* Utils - regex */
 const { combineRegexes, funcRegex, fileRefSyntax, textRefSyntax } = require('./utils/regex')
 /* Utils - strings */
@@ -410,7 +411,7 @@ class Configorama {
     this._originalValueCache = new Map()
     // Paths whose current value is a literal with no variables — skip rebuilding
     // their leaf object on every subsequent populateObjectImpl iteration.
-    this._resolvedPaths = new Set()
+    this._resolvedPaths = new PathSet()
     // Ignore-path decisions are constant for a run (patterns are fixed per
     // instance), so cache per path to skip repeated glob matching.
     this._ignorePathCache = new Map()
@@ -1497,26 +1498,51 @@ class Configorama {
    * and value of each
    */
   getProperties(root, atRoot, current, _context, _results) {
-    let context = _context
-    if (!context) context = []
-    let results = _results
-    if (!results) results = []
-
-    const addContext = (value, key) => {
-      return this.getProperties(root, false, value, context.concat(key), results)
-    }
+    const results = _results || []
+    const stack = _context ? _context.slice() : []
+    let node = this._resolvedPaths.root
+    for (let i = 0; i < stack.length && node; i++) node = PathSet.child(node, stack[i])
+    this.collectLeaves(root, atRoot, current, stack, node, results)
+    return results
+  }
+  /**
+   * getProperties' walk: one shared path stack, and the resolved-path set walked alongside it,
+   * so an already-resolved leaf costs no path array and no key string. Visits what
+   * map / mapValues visited, in the same order (array indices present in the array, as numbers;
+   * own enumerable keys in Object.keys order); a leaf's path is a fresh copy of the stack.
+   * @param {*} root
+   * @param {boolean} atRoot
+   * @param {*} current
+   * @param {(string|number)[]} stack - Path to `current` (mutated: pushed and popped per child)
+   * @param {import('./utils/paths/pathSet').PathSetNode|undefined} node - `_resolvedPaths` node for `stack`
+   * @param {Object[]} results - Leaves (TerminalProperty) appended in walk order
+   */
+  collectLeaves(root, atRoot, current, stack, node, results) {
     if (isArray(current)) {
-      map(current, addContext)
+      const len = current.length
+      for (let i = 0; i < len; i++) {
+        if (!(i in current)) continue
+        stack.push(i)
+        this.collectLeaves(root, false, current[i], stack, PathSet.child(node, i), results)
+        stack.pop()
+      }
     } else if (isObject(current) && !isDate(current) && !isRegExp(current) && !isFunction(current)) {
       if (atRoot || current !== root) {
-        mapValues(current, addContext)
+        const keys = Object.keys(current)
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i]
+          stack.push(key)
+          this.collectLeaves(root, false, current[key], stack, PathSet.child(node, key), results)
+          stack.pop()
+        }
       }
     } else {
-      // Compute path once, then skip work for paths already known to be fully resolved.
-      const cacheKey = JSON.stringify(context)
-      if (this._resolvedPaths.has(cacheKey)) {
-        return results
+      // Skip work for paths already known to be fully resolved.
+      if (node && node.member) {
+        return
       }
+      const context = stack.slice()
+      const cacheKey = JSON.stringify(context)
       // TODO Add values to leaves here
       const leaf = {
         path: context,
@@ -1592,7 +1618,6 @@ class Configorama {
       leaf.hasVar = isString(current) && this.variableSyntaxTest.test(current)
       results.push(leaf)
     }
-    return results
   }
   /**
    * @typedef {TerminalProperty} TerminalPropertyPopulated
@@ -1615,7 +1640,7 @@ class Configorama {
       if (property.hasVar) return true
       if (property.value !== undefined) {
         const p = property.path
-        this._resolvedPaths.add(JSON.stringify(p))
+        this._resolvedPaths.add(p)
       }
       return false
     })
@@ -1665,7 +1690,7 @@ class Configorama {
         const populated = result.populated
         if (populated !== undefined && (typeof populated !== 'string' || !this.variableSyntaxTest.test(populated))) {
           const p = result.path
-          this._resolvedPaths.add(JSON.stringify(p))
+          this._resolvedPaths.add(p)
         }
       })
     })
