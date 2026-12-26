@@ -81,7 +81,7 @@ function parseFileContents(content, filePath) {
     return require('../parsers/json5').parse(content)
   }
   if (ext === 'yml' || ext === 'yaml') {
-    return YAML.parse(content)
+    return YAML.parseWithCloudFormationTags(content)
   }
   if (ext === 'toml' || ext === 'tml') {
     return require('../parsers/toml').parse(content)
@@ -405,7 +405,7 @@ ${JSON.stringify(options.context, null, 2)}`,
     // File reference has :subKey lookup. Must dig deeper
     if (matchedFileString !== variableString) {
       if (fileExtension === 'yml' || fileExtension === 'yaml') {
-        valueToPopulate = JSON.stringify(YAML.parse(valueToPopulate))
+        valueToPopulate = JSON.stringify(YAML.parseWithCloudFormationTags(valueToPopulate))
       }
       if (fileExtension === 'toml' || fileExtension === 'tml') {
         valueToPopulate = JSON.stringify(require('../parsers/toml').parse(valueToPopulate))
@@ -442,7 +442,7 @@ Please use ":" or "." to reference sub properties. ${deepPropertiesStr}`
     }
 
     if (fileExtension === 'yml' || fileExtension === 'yaml') {
-      valueToPopulate = YAML.parse(valueToPopulate)
+      valueToPopulate = YAML.parseWithCloudFormationTags(valueToPopulate)
       return Promise.resolve(valueToPopulate)
     }
 

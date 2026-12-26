@@ -1,0 +1,11 @@
+service: cfn-tags
+provider:
+  stage: ${opt:stage, 'dev'}
+custom:
+  slackDm: enabled
+resources:
+  - Resources: ${file(resources/governance.yml):Resources}
+  - Resources: ${file(./resources/slack-dm.yml):${self:custom.slackDm}.Resources}
+plainKeyFromTaggedFile: ${file(./resources/slack-dm.yml):description}
+taggedLeaf: ${file(./resources/slack-dm.yml):enabled.Resources.SlackDmSubscription.Properties.TopicArn}
+outputs: ${file(resources/governance.yml):Outputs}

@@ -1,0 +1,4 @@
+service: cfn-tags
+provider:
+  stage: ${opt:stage, 'dev'}
+resources: ${file(./resources/governance.yml)}

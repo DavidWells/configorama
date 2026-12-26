@@ -1,0 +1,6 @@
+Resources:
+  PlainBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: ${self:service}-${self:provider.stage}-plain
+      Tags: [{ Key: stage, Value: dev }]

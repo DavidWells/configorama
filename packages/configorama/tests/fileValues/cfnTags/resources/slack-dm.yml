@@ -1,0 +1,12 @@
+description: plain text, no tags in this key
+enabled:
+  Resources:
+    SlackDmSubscription:
+      Type: AWS::SNS::Subscription
+      Properties:
+        Protocol: lambda
+        TopicArn: !Ref AlarmTopic
+        Endpoint: !GetAtt SlackDmFunction.Arn
+        FilterPolicy: !Sub '{"stage":["${self:provider.stage}"],"account":["${AWS::AccountId}"]}'
+disabled:
+  Resources: {}
