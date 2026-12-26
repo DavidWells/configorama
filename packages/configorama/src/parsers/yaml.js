@@ -36,6 +36,30 @@ function parse(ymlContents) {
 }
 
 /**
+ * Parse YAML that may use CloudFormation short tags (!Sub, !Ref, !GetAtt, ...), as files
+ * pulled in with ${file(...)} do. Parses with the plain schema first, so a file without
+ * tags costs one parse and gives the same result as parse(). Only when that throws a
+ * YAMLException does it retry the way the main config does (see parseFileContents in
+ * utils/parsing/parse.js): preProcess, then the CloudFormation schema, so a tag becomes
+ * the same object in an included file as in the main file (!Ref x -> { Ref: 'x' }).
+ * @param {string} ymlContents - YAML string to parse
+ * @returns {Object} Parsed YAML object
+ * @throws {Error} If YAML parsing fails with both schemas
+ */
+function parseWithCloudFormationTags(ymlContents) {
+  try {
+    return YAML.load(ymlContents)
+  } catch (e) {
+    if (!e || e.name !== 'YAMLException') throw new Error(e)
+  }
+  // Required here, not at the top: only files that fail the plain schema need it
+  const { schema } = require('../utils/parsing/cloudformationSchema')
+  const result = load(preProcess(ymlContents), { schema })
+  if (result.error) throw new Error(String(result.error))
+  return result.data
+}
+
+/**
  * Convert JavaScript object to YAML string
  * @param {Object} object - Object to convert to YAML
  * @returns {string} YAML string representation
@@ -323,6 +347,7 @@ function preProcess(ymlStr = '') {
 module.exports = {
   preProcess: preProcess,
   parse: parse,
+  parseWithCloudFormationTags: parseWithCloudFormationTags,
   load: load,
   dump: dump,
   toToml: toToml,

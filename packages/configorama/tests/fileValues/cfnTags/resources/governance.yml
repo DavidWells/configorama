@@ -1,0 +1,29 @@
+Resources:
+  GovernanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ${self:service}-${self:provider.stage}-governance
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:root
+            Action: sts:AssumeRole
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${self:service}-${AWS::Region}-alarms'
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: ${self:service}-errors
+      AlarmActions:
+        - !Ref AlarmTopic
+      AlarmDescription: !Join ['-', [${self:service}, !Ref AWS::Region]]
+      Threshold: !If [IsProd, 1, 5]
+Outputs:
+  GovernanceRoleArn:
+    Value: !GetAtt GovernanceRole.Arn
+    Export:
+      Name: !Sub ${AWS::StackName}-governance-role
