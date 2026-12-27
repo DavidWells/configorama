@@ -1,3 +1,4 @@
+const opaque = require('../encoders/opaque')
 const { visit } = require('../resolutionBudget')
 /**
  * @typedef {Object} SyntaxNode
@@ -18,7 +19,7 @@ const { visit } = require('../resolutionBudget')
 /** Pure lexical scan. Nodes never contain runtime values or executable behavior. */
 function scan(source, options = {}) {
   visit()
-  const context=require('../encoders/opaque').currentContext()
+  const context=opaque.currentContext()
   if(!context)return scanFresh(source,options)
   const key=JSON.stringify([source,options.prefix||'${',options.suffix||'}',options.protectVariables!==false,options.protectBraces!==false])
   if(context.syntaxCache.has(key))return context.syntaxCache.get(key)
