@@ -1,3 +1,4 @@
+const resolutionBudget = require('./resolutionBudget')
 const { setOwn } = require('./objects')
 /** Copy data containers without losing null prototypes, sparse arrays or extra keys.
  * @param {*} value @param {(value: string) => string} transform @param {(key: string) => string} [transformKey]
@@ -6,7 +7,7 @@ const { setOwn } = require('./objects')
 function mapData(value, transform, transformKey = key => key) {
   const seen = new WeakMap()
   function visit(value) {
-    require('./resolutionBudget').visit()
+    resolutionBudget.visit()
     if (typeof value === 'string') return transform(value)
     if (!value || typeof value !== 'object') return value
     const array = Array.isArray(value); const proto = Object.getPrototypeOf(value)

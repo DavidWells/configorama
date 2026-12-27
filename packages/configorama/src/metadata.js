@@ -1,3 +1,4 @@
+const resolutionBudget = require('./utils/resolutionBudget')
 const { extractVariableWrapper } = require('./utils/variables/variableUtils')
 const { encodePathIdentity, displayPath } = require('./utils/paths/pathIdentity')
 const { setOwn } = require('./utils/objects')
@@ -78,7 +79,7 @@ function collectVariableMetadata({
   let matchCount = 1
 
   forEachNode(displayConfig, function (rawValue) {
-    require('./utils/resolutionBudget').visit(this.path.length)
+    resolutionBudget.visit(this.path.length)
     if (typeof rawValue === 'string' && rawValue.includes(wrapper.prefix)) {
       const configValuePath=displayPath(this.path)
       const nested=findNestedVariables(rawValue,variableSyntax,variablesKnownTypes,configValuePath,variableTypes)

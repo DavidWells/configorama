@@ -1,3 +1,4 @@
+const opaque = require('./encoders/opaque')
 const { ConfigoramaError } = require('../errors')
 const DEFAULT_LIMITS = { maxPasses: 1000, maxDepth: 512, maxVisitedNodes: 1000000 }
 function createBudget(settings = {}) {
@@ -35,6 +36,6 @@ function createBudget(settings = {}) {
   }
   return budget
 }
-function currentBudget() { const context = require('./encoders/opaque').currentContext(); return context && context.budget }
+function currentBudget() { const context = opaque.currentContext(); return context && context.budget }
 function visit(depth = 0) { const budget = currentBudget(); if (budget) budget.visit(depth) }
 module.exports = { DEFAULT_LIMITS, createBudget, currentBudget, visit }

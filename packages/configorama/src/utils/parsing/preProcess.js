@@ -1,3 +1,5 @@
+const resolutionBudget = require('../resolutionBudget')
+const opaque = require('../encoders/opaque')
 /**
  * Preprocesses config to fix malformed fallback references,
  * escape variables inside help() filter arguments,
@@ -73,7 +75,7 @@ function preProcess(configObject, variableSyntax, variableTypes, options = {}) {
     const refs=references(syntax).filter(ref=>ref.complete&&calls.some(call=>ref.start>=call.contentStart&&ref.end<=call.contentEnd))
     const outer=refs.filter(ref=>!refs.some(parent=>parent.start<ref.start&&parent.end>=ref.end)).sort((a,b)=>b.start-a.start)
     let output=str
-    for(const ref of outer)output=output.slice(0,ref.start)+require('../encoders/opaque').encode('H',ref.raw)+output.slice(ref.end)
+    for(const ref of outer)output=output.slice(0,ref.start)+opaque.encode('H',ref.raw)+output.slice(ref.end)
     return output
   }
 
@@ -158,7 +160,7 @@ function preProcess(configObject, variableSyntax, variableTypes, options = {}) {
    */
   const seenContainers = new WeakMap()
   function traverseAndFix(obj) {
-    require('../resolutionBudget').visit()
+    resolutionBudget.visit()
     if (typeof obj === 'string') {
       // Early exits: skip expensive processing when patterns are absent
       const hasHelp = obj.indexOf('help(') !== -1
